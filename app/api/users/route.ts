@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { isPrivileged } from "@/utils/authentication";
+import { getUser, isPrivileged } from "@/utils/authentication";
 import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -21,7 +21,29 @@ export async function GET(request : NextRequest){
             )
         }
 
+        // page numbers and sizees
+        const pageNumberInString = request.nextUrl.searchParams.get("pageNumber")||"1"
+        const pageSizeInString = request.nextUrl.searchParams.get("pageSize")||"10"
+        const pageNumber = parseInt(pageNumberInString)
+        const pageSize = parseInt(pageSizeInString)
+        const userCount = await prisma.user.count()
+
+        const totalPages = Math.ceil(userCount/pageSize)
+        if(pageNumber > totalPages){
+            return NextResponse.json(
+                {
+                    message : "Page number exceeds total pages",
+                    totalPages : totalPages
+                },
+                {
+                    status : 400
+                }
+            )
+        }
+
         const users = await prisma.user.findMany({
+            skip : (pageNumber - 1) * pageSize,
+            take : pageSize,
             select : {
                 id : true,
                 email : true,
@@ -40,7 +62,13 @@ export async function GET(request : NextRequest){
         return NextResponse.json(
             {
                 message: "Users fetched successfully",
-                users: users
+                users: users,
+                pagination : {
+                    pageNumber : pageNumber,
+                    pageSize : pageSize,
+                    totalPages : totalPages,
+                    totalCount : userCount
+                }
             },
             {
                 status: 200
@@ -138,3 +166,5 @@ export async function POST(request : NextRequest){
         )
 
 }
+
+

@@ -12,6 +12,8 @@ datasource db {
   provider = "postgresql"
 }
 
+
+
 //Create model for user
 model User {
 
@@ -28,3 +30,45 @@ model User {
   privileges String[] @default([])  //["CREATE_PRODUCT","UPDATE_PRODUCT","DELETE_PRODUCT"]
 
 } //gender, emailVerified, phoneVerified
+
+
+
+//Create model for Product
+enum ProductStatus {
+  ACTIVE
+  INACTIVE
+  DELETED
+}
+model Product {
+
+  id String @id @default(ulid())
+  sku String @unique
+  name String
+  altNames String[] @default([])
+  description String
+  stock Int @default(0)
+  status ProductStatus @default(ACTIVE)
+  price Float 
+  compareAt Float?
+  brand String?
+  model String?
+  media Media[]
+
+}
+
+
+
+//Create model for Media
+enum MediaTtype {
+  IMAGE
+  VIDEO
+}
+model Media {
+
+  id String @id @default(uuid())
+  url String
+  type MediaTtype
+  productId String
+  product Product @relation(fields: [productId], references: [id])
+
+}

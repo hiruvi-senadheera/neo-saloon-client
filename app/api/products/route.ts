@@ -5,6 +5,7 @@ import * as jose from "jose"
 import { NextRequest, NextResponse } from "next/server";
 import z from "zod";
 import getPaginationInfo from "@utils/pageInfoRetrieval";
+import { ProductStatus } from "@/app/generated/prisma/enums";
 
 // get product details
 export async function GET(request : NextRequest) {
@@ -137,5 +138,92 @@ export async function POST(request : NextRequest) {
 
     }
         
+    
+}
+
+
+// delete products
+export async function DELETE(request : NextRequest) {
+
+    const havePrivilege = await isPrivileged(request, "products:delete")
+
+    if(!havePrivilege){
+        return NextResponse.json(
+            {
+                message : "You don't have the privilege to delete products"
+            },
+            {
+                status : 403
+            }
+        )
+
+    }
+
+        
+    const id = request.nextUrl.searchParams.get("id")
+
+    if(id == null){
+        return NextResponse.json(
+            {
+                message : "Product id is required"
+            },
+            {
+                status : 400
+            }
+        )
+    }
+
+    try{
+
+        const existingProduct = await prisma.findUnique({
+            where : {
+                id : id
+            }
+        })   
+        if(existingProduct == null){
+            return NextResponse.json(
+                {
+                    message : "Product not found"
+                },
+                {
+                    status : 404
+                }
+            )
+        }  
+        
+        await prisma.product.update({
+            where : {
+                id : id
+            },
+            data : {
+                status : ProductStatus.DELETED
+            }
+        })
+
+
+        return NextResponse.json(
+                {
+                    message : "Product deleted successfully"
+                },
+                {
+                    status : 200
+                }
+            )
+    
+
+    }catch(error){
+
+        return NextResponse.json(
+            {
+                message : "Internal server error",
+                error : error
+            },
+            {
+                status : 500
+            }
+        )
+
+    }
+
     
 }

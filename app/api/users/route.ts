@@ -1,10 +1,11 @@
 import prisma from "@/lib/prisma";
 import { UserRegistrationRequestSchema } from "@/types/dto/userRegistrationRequest";
 import { UserSelfUpdateRequestSchema } from "@/types/dto/userSelfUpdateRequest";
+import { UserUpdateByAdminRequestSchema } from "@/types/dto/UserUpdateByAdminRequest";
 import { getUser, isPrivileged } from "@/utils/authentication";
 import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
-import {z} from "zod"
+import z from "zod"
 
 
 
@@ -241,6 +242,8 @@ export async function PUT(request : NextRequest){
                     }
                 )
             }
+
+            UserUpdateByAdminRequestSchema.parse(body)
         
             const user = await prisma.user.findUnique({
                 where : {
@@ -287,6 +290,27 @@ export async function PUT(request : NextRequest){
         }
 
     }catch(error){
+
+        if(error instanceof z.ZodError){
+            return NextResponse.json(
+            {
+                message : error.issues[0]?.message ?? "Invalid input",
+            },
+            {
+                status : 400
+            }
+        )
+        }
+        
+        return NextResponse.json(
+            {
+                message : "Server error",
+                error : error
+            },
+            {
+                status : 500
+            }
+        )
 
     }
 

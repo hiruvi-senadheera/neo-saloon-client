@@ -1,7 +1,11 @@
 import prisma from "@/lib/prisma";
+import { UserRegistrationRequestSchema } from "@/types/dto/userRegistrationRequest";
+import { UserSelfUpdateRequestSchema } from "@/types/dto/userSelfUpdateRequest";
+import { UserUpdateByAdminRequestSchema } from "@/types/dto/UserUpdateByAdminRequest";
 import { getUser, isPrivileged } from "@/utils/authentication";
 import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
+import z from "zod"
 
 
 
@@ -86,85 +90,74 @@ export async function POST(request : NextRequest){
 
     const body = await request.json()
 
-    if(body.email == null){
-        return NextResponse.json(
-            {
-                message : "Email is required"
-            },
-            {
-                status : 400
-            }
-        )
-    }
-    if(body.firstName == null){
-        return NextResponse.json(
-            {
-                message : "First name is required"
-            },
-            {
-                status : 400
-            }
-        )
-    }
-    if(body.lastName == null){
-        return NextResponse.json(
-            {
-                message : "Last name is required"
-            },
-            {
-                status : 400
-            }
-        )
-    }
-    if(body.password == null){
-        return NextResponse.json(
-            {
-                message : "Password is required"
-            },
-            {
-                status : 400
-            }
-        )
-    }
+    //validate the body using zod
+    try{
 
-    const existingUser = await prisma.user.findUnique(
-        {
-            where : {
-                email : body.email
+        const parsedBody = UserRegistrationRequestSchema.parse(body)
+
+        const existingUser = await prisma.user.findUnique(
+            {
+                where : {
+                    email : parsedBody.email
+                }
             }
+        )
+
+        if(existingUser != null){
+            return NextResponse.json(
+                {
+                    message : "User with this email already exists"
+                },
+                {
+                    status : 409
+                }
+            )
         }
-    )
-    if(existingUser != null){
+
+        const passwordHash = await bcrypt.hash(body.password, 12)
+
+        await prisma.user.create({
+            data : {
+                email : body.email,
+                firstName : body.firstName,
+                lastName : body.lastName,
+                password : passwordHash,
+                phone : body.phone
+            }
+        })
         return NextResponse.json(
             {
-                message : "User with this email already exists"
+                message : "User created successfully"
             },
             {
-                status : 409
+                status : 201
+            }
+        )
+
+    }catch(error){
+
+        if(error instanceof z.ZodError){
+            return NextResponse.json(
+            {
+                message : error.issues[0]?.message ?? "Invalid input",
+            },
+            {
+                status : 400
+            }
+        )
+        }
+        
+        return NextResponse.json(
+            {
+                message : "Invalid request body",
+                error : error
+            },
+            {
+                status : 400
             }
         )
     }
-
-    const passwordHash = await bcrypt.hash(body.password, 12)
-
-    await prisma.user.create({
-        data : {
-            email : body.email,
-            firstName : body.firstName,
-            lastName : body.lastName,
-            password : passwordHash,
-            phone : body.phone
-        }
-    })
-    return NextResponse.json(
-        {
-            message : "User created successfully"
-        },
-        {
-            status : 201
-        }
-        )
-
+    
 }
 
 
@@ -186,108 +179,141 @@ export async function PUT(request : NextRequest){
         )
     }
 
-    const body = await request.json()
+    try{
 
-    if(requestedUser.id == id){
-        //user is trying to update their own account, allow it
-        //but never allow users to update their own role, status, privileges
+        const body = await request.json()
+
+        if(requestedUser.id == id){
+            //user is trying to update their own account, allow it
+            //but never allow users to update their own role, status, privileges
+
+            UserSelfUpdateRequestSchema.parse(body)
+            
+            const user = await prisma.user.findUnique({
+                where : {
+                    id : id
+                }
+            })
+
+            if(user == null){
+                return NextResponse.json(
+                    {
+                        message : "User not found"
+                    },
+                    {
+                        status : 401
+                    }
+                )
+            }
+
+            await prisma.user.update({
+                where : {
+                    id : id
+                },
+                data : {
+                    email : body.email || user.email,
+                    firstName : body.firstName || user.firstName,
+                    lastName : body.lastName || user.lastName,
+                    phone : body.phone || user.phone,
+                    profileImage : body.profileImage || user.profileImage
+                }
+            })
+
+            return NextResponse.json(
+                {
+                    message : "User updated successully"
+                },
+                {
+                    status : 200
+                }
+            )
+
+        }else{
+            //user is trying to update someone else's account, check if have privilege
+            const havePrivilege = await isPrivileged(request, "users:edit")
+
+            if(!havePrivilege){
+                return NextResponse.json(
+                    {
+                        message : "You don't have the privilege to edit users"
+                    },
+                    {
+                        status : 403
+                    }
+                )
+            }
+
+            UserUpdateByAdminRequestSchema.parse(body)
         
-        const user = await prisma.user.findUnique({
-            where : {
-                id : id
-            }
-        })
+            const user = await prisma.user.findUnique({
+                where : {
+                    id : id||"000000"
+                }
+            })
 
-        if(user == null){
+            if(user == null){
+                return NextResponse.json(
+                    {
+                        message : "User not found"
+                    },
+                    {
+                        status : 401
+                    }
+                )
+            }
+
+            await prisma.user.update({
+                where : {
+                    id : id||"000000"
+                },
+                data : {
+                    email : body.email || user.email,
+                    firstName : body.firstName || user.firstName,
+                    lastName : body.lastName || user.lastName,
+                    phone : body.phone || user.phone,
+                    profileImage : body.profileImage || user.profileImage,
+                    role : body.role || user.role,
+                    status : body.status || user.status,
+                    privileges : body.privileges || user.privileges
+                }
+            })
+
             return NextResponse.json(
                 {
-                    message : "User not found"
+                    message : "User updated successully"
                 },
                 {
-                    status : 401
+                    status : 200
                 }
             )
+        
         }
 
-        await prisma.user.update({
-            where : {
-                id : id
-            },
-            data : {
-                email : body.email || user.email,
-                firstName : body.firstName || user.firstName,
-                lastName : body.lastName || user.lastName,
-                phone : body.phone || user.phone,
-                profileImage : body.profileImage || user.profileImage
-            }
-        })
+    }catch(error){
 
+        if(error instanceof z.ZodError){
+            return NextResponse.json(
+            {
+                message : error.issues[0]?.message ?? "Invalid input",
+            },
+            {
+                status : 400
+            }
+        )
+        }
+        
         return NextResponse.json(
             {
-                message : "User updated successully"
+                message : "Server error",
+                error : error
             },
             {
-                status : 200
+                status : 500
             }
         )
 
-    }else{
-        //user is trying to update someone else's account, check if have privilege
-        const havePrivilege = await isPrivileged(request, "users:edit")
-
-        if(!havePrivilege){
-            return NextResponse.json(
-                {
-                    message : "You don't have the privilege to edit users"
-                },
-                {
-                    status : 403
-                }
-            )
-        }
-       
-        const user = await prisma.user.findUnique({
-            where : {
-                id : id||"000000"
-            }
-        })
-
-        if(user == null){
-            return NextResponse.json(
-                {
-                    message : "User not found"
-                },
-                {
-                    status : 401
-                }
-            )
-        }
-
-        await prisma.user.update({
-            where : {
-                id : id||"000000"
-            },
-            data : {
-                email : body.email || user.email,
-                firstName : body.firstName || user.firstName,
-                lastName : body.lastName || user.lastName,
-                phone : body.phone || user.phone,
-                profileImage : body.profileImage || user.profileImage,
-                role : body.role || user.role,
-                status : body.status || user.status,
-                privileges : body.privileges || user.privileges
-            }
-        })
-
-        return NextResponse.json(
-            {
-                message : "User updated successully"
-            },
-            {
-                status : 200
-            }
-        )
-       
     }
+
+    
 
 }

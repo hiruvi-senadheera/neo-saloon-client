@@ -1,11 +1,13 @@
 import prisma from "@/lib/prisma";
 import ProductAddRequestSchema from "@/types/dto/productAddRequest";
 import { isPrivileged } from "@/utils/authentication";
+import getPaginationInfo from "@/utils/pageInfoRetrieval";
 import * as jose from "jose"
 import { NextRequest, NextResponse } from "next/server";
 import z from "zod";
 import getPaginationInfo from "@utils/pageInfoRetrieval";
 import { ProductStatus } from "@/app/generated/prisma/enums";
+
 
 // get product details
 export async function GET(request : NextRequest) {
@@ -18,7 +20,10 @@ export async function GET(request : NextRequest) {
 
     const products = await prisma.product.findMany({
             skip : (params.pageNumber - 1) * params.pageSize,
-            take : params.pageSize
+            take : params.pageSize,
+            include : {
+                media : true
+            }
     })
 
     return NextResponse.json(

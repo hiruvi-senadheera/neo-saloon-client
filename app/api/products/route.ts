@@ -4,9 +4,37 @@ import { isPrivileged } from "@/utils/authentication";
 import * as jose from "jose"
 import { NextRequest, NextResponse } from "next/server";
 import z from "zod";
+import getPaginationInfo from "@utils/pageInfoRetrieval";
 
-
+// get product details
 export async function GET(request : NextRequest) {
+
+    const params = getPaginationInfo(request)
+
+    const totalProducts = await prisma.product.count()
+
+    const totalPages = Math.ceil(totalProducts/params.pageSize)
+
+    const products = await prisma.product.findMany({
+            skip : (params.pageNumber - 1) * params.pageSize,
+            take : params.pageSize
+    })
+
+    return NextResponse.json(
+            {
+                message: "Products fetched successfully",
+                products: products,
+                pagination : {
+                    pageNumber : params.pageNumber,
+                    pageSize : params.pageSize,
+                    totalPages : totalPages,
+                    totalCount : totalProducts
+                }
+            },
+            {
+                status: 200
+            }
+        );
     
 }
 

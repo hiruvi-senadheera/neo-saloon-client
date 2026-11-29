@@ -18,7 +18,10 @@ export async function GET(request : NextRequest) {
 
     const products = await prisma.product.findMany({
             skip : (params.pageNumber - 1) * params.pageSize,
-            take : params.pageSize
+            take : params.pageSize,
+            include : {
+                media : true
+            }
     })
 
     return NextResponse.json(

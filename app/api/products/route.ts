@@ -1,12 +1,11 @@
 import prisma from "@/lib/prisma";
 import ProductAddRequestSchema from "@/types/dto/productAddRequest";
 import { isPrivileged } from "@/utils/authentication";
-import getPaginationInfo from "@/utils/pageInfoRetrieval";
 import * as jose from "jose"
 import { NextRequest, NextResponse } from "next/server";
 import z from "zod";
-import getPaginationInfo from "@utils/pageInfoRetrieval";
 import { ProductStatus } from "@/app/generated/prisma/enums";
+import getPaginationInfo from "@/utils/pageInfoRetrieval";
 
 
 // get product details
@@ -180,7 +179,7 @@ export async function DELETE(request : NextRequest) {
 
     try{
 
-        const existingProduct = await prisma.findUnique({
+        const existingProduct = await prisma.product.findUnique({
             where : {
                 id : id
             }
